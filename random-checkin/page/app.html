@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>随机签到</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1b1d21; --muted: #6b7280;
+    --line: #e5e7eb; --accent: #2563eb; --accent-soft: #eff4ff;
+    --ok: #059669; --ok-soft: #e7f7ef; --warn: #b45309; --warn-soft: #fdf3e2;
+    --err: #dc2626; --err-soft: #fdeceb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a; --card: #1d2026; --text: #e7e9ee; --muted: #9aa1ab;
+      --line: #2f333a; --accent: #4b8df8; --accent-soft: #1b2740;
+      --ok: #34d399; --ok-soft: #10301f; --warn: #fbbf24; --warn-soft: #33280f;
+      --err: #f87171; --err-soft: #3a1a1a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 22px 24px 40px; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  }
+  h1 { font-size: 19px; margin: 0; letter-spacing: .2px; }
+  .head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+  .head .meta { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  .head .actions { margin-left: auto; display: flex; gap: 8px; flex-shrink: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  label { color: var(--muted); font-size: 13px; }
+  input[type="time"] {
+    width: 92px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--bg); color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums;
+  }
+  input[type="time"]:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  input[type="time"]::placeholder { color: var(--muted); opacity: .8; }
+  input[type="time"]:disabled { opacity: .45; }
+  input.inherited { color: var(--muted); border-style: dashed; }
+  button {
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+    border-radius: 7px; padding: 6px 12px; font-size: 13px; cursor: pointer; white-space: nowrap;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(1.06); color: #fff; }
+  button.primary:disabled { opacity: .45; filter: none; cursor: default; }
+  button.mini { padding: 3px 9px; font-size: 12px; border-radius: 6px; }
+  button.ghost { color: var(--muted); }
+  button:disabled { opacity: .45; cursor: default; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.6; }
+  .chk { display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-size: 13px; white-space: nowrap; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; min-width: 700px; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 0 8px 8px; }
+  td { padding: 8px; border-top: 1px solid var(--line); vertical-align: middle; font-size: 13px; }
+  tr.ch td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+  tr.ch td:first-child { border-radius: 8px 0 0 8px; }
+  tr.ch td:last-child { border-radius: 0 8px 8px 0; }
+  .pname { font-weight: 600; font-size: 13.5px; }
+  .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .acct-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .indent { padding-left: 14px; border-left: 2px solid var(--line); margin-left: 6px; }
+  .badge {
+    display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px;
+    background: var(--bg); border: 1px solid var(--line); color: var(--muted); margin-left: 6px; vertical-align: 1px;
+  }
+  .badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
+  .badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
+  .badge.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); background: var(--err-soft); }
+  .tag { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 11.5px; line-height: 19px; }
+  .tag.done { background: var(--ok-soft); color: var(--ok); }
+  .tag.pending { background: var(--accent-soft); color: var(--accent); }
+  .tag.missed { background: var(--warn-soft); color: var(--warn); }
+  .tag.failed, .tag.invalid { background: var(--err-soft); color: var(--err); }
+  .tag.muted { background: var(--bg); color: var(--muted); }
+  .statusmsg { color: var(--muted); font-size: 11.5px; margin-top: 3px; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dirty { color: var(--warn); font-size: 12px; }
+  .btn-toggle.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .tag.gray { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+  .lastline { color: var(--muted); font-size: 11.5px; margin-top: 3px; }
+  .modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none;
+    align-items: center; justify-content: center; padding: 20px; z-index: 50;
+  }
+  .modal.show { display: flex; }
+  .modal .sheet {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px; width: min(460px, 100%); max-height: 84vh; overflow: auto;
+    box-shadow: 0 12px 40px rgba(0,0,0,.24);
+  }
+  .modal h2 { font-size: 15px; margin: 0 0 4px; }
+  .modal .field { margin-top: 12px; }
+  .modal .field label { display: block; margin-bottom: 4px; }
+  select, input[type="date"], input[type="text"] {
+    width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--bg); color: var(--text); font-size: 13px;
+  }
+  .modal .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  .empty { color: var(--muted); text-align: center; padding: 28px 0; }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 16px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.16);
+    display: none; max-width: 460px; z-index: 9;
+  }
+  .toast.show { display: block; }
+  .toast.err { border-color: color-mix(in srgb, var(--err) 50%, var(--line)); }
+  @media (max-width: 760px) {
+    body { padding: 14px; }
+  }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <h1>随机签到</h1>
+      <div class="meta" id="meta">正在读取账号…</div>
+    </div>
+    <div class="actions">
+      <span class="dirty" id="dirty" style="display:none;">未保存</span>
+      <button id="btnHideUnsupported" class="btn-toggle">隐藏无法签到账号</button>
+      <button id="btnAddCheckin">增加签到</button>
+      <button id="btnRefresh">重新读取账号</button>
+      <button id="btnSave" class="primary" disabled>保存配置</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;">
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="enabled"> 启用随机签到</label>
+        <span style="width:10px"></span>
+        <label for="defStart">默认区间</label>
+        <input type="time" id="defStart" step="60">
+        <span style="color:var(--muted)">至</span>
+        <input type="time" id="defEnd" step="60">
+        <button class="mini" id="randDefault">随机</button>
+      </div>
+      <div class="row">
+        <button class="mini ghost" id="randAll">全部随机</button>
+      </div>
+    </div>
+    <div class="hint">
+      每个渠道、每个账号都可以单独设定签到区间；账号留空则跟随渠道，渠道留空则跟随默认区间。
+      当天在区间内随机取一刻签到，错过区间记为「错过」，不会在区间外补签。
+      magpie 自带的统一签到请保持关闭，避免两个时间点重复请求。
+    </div>
+  </div>
+
+  <div class="card" style="padding:0; overflow:hidden;">
+    <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="padding-left:16px;">渠道 / 账号</th>
+          <th>开始</th>
+          <th>结束</th>
+          <th></th>
+          <th>启用</th>
+          <th>今日计划 / 状态</th>
+          <th style="text-align:right; padding-right:16px;">操作</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr><td colspan="7" class="empty">正在读取账号…</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div class="card" id="historyCard">
+    <div class="row" style="justify-content:space-between;">
+      <strong style="font-size:13.5px;">最近签到记录</strong>
+      <div class="row">
+        <span style="color:var(--muted);font-size:12px;" id="historyMeta"></span>
+        <button class="mini ghost" id="btnClearRecords">清空今日记录</button>
+      </div>
+    </div>
+    <div class="tablewrap" style="margin-top:8px;">
+      <table style="min-width:520px;">
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>账号</th>
+            <th>方式</th>
+            <th>结果</th>
+          </tr>
+        </thead>
+        <tbody id="historyBody">
+          <tr><td colspan="4" class="empty">还没有签到记录</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="modal" id="extraModal">
+    <div class="sheet">
+      <h2>增加签到</h2>
+      <p style="color:var(--muted);font-size:12.5px;margin:0;" id="extraTarget"></p>
+      <div class="field" id="extraPickField">
+        <label for="extraPick">选择账号</label>
+        <select id="extraPick"></select>
+      </div>
+      <div class="field">
+        <label for="extraStart">签到区间开始</label>
+        <input type="time" id="extraStart" step="60">
+      </div>
+      <div class="field">
+        <label for="extraEnd">签到区间结束</label>
+        <input type="time" id="extraEnd" step="60">
+      </div>
+      <div class="field">
+        <label for="extraUntil">有效截止日（可选，留空表示一直有效）</label>
+        <input type="date" id="extraUntil">
+      </div>
+      <div class="field">
+        <label for="extraNote">备注（可选）</label>
+        <input type="text" id="extraNote" placeholder="例如：双十一活动">
+      </div>
+      <div class="foot">
+        <button id="extraCancel">取消</button>
+        <button id="extraOk" class="primary">开启</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let snap = null;
+  let draft = null;
+  let dirty = false;
+  let busy = false;
+
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function toast(msg, kind) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.className = "toast show" + (kind === "err" ? " err" : "");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => (t.className = "toast"), kind === "err" ? 6000 : 3200);
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      method: opts.body ? "POST" : "GET",
+      headers: opts.body ? { "content-type": "application/json" } : undefined,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      cache: "no-store",
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { throw new Error(`接口返回非 JSON：${text.slice(0, 120)}`); }
+    if (!res.ok || data?.ok === false) throw new Error(data?.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function markDirty() {
+    dirty = true;
+    $("dirty").style.display = "";
+    $("btnSave").disabled = false;
+  }
+  function clearDirty() {
+    dirty = false;
+    $("dirty").style.display = "none";
+    $("btnSave").disabled = true;
+  }
+
+  function defaultWindow() {
+    return draft?.defaults || { start: "09:00", end: "11:00" };
+  }
+  function channelOf(provider) {
+    return draft?.channels?.[provider] || null;
+  }
+  function accountOf(key) {
+    return draft?.accounts?.[key] || null;
+  }
+  function inherited(provider) {
+    const ch = channelOf(provider) || {};
+    const d = defaultWindow();
+    return {
+      start: ch.start || d.start,
+      end: ch.end || d.end,
+      from: ch.start || ch.end ? "渠道" : "默认",
+    };
+  }
+
+  function extraOf(key) {
+    return draft?.extra?.[key] || null;
+  }
+  function effectiveOf(provider, key) {
+    const own = accountOf(key) || {};
+    const extra = extraOf(key);
+    const inh = inherited(provider);
+    return {
+      start: extra?.start || own.start || inh.start,
+      end: extra?.end || own.end || inh.end,
+      from: extra ? "临时" : own.start || own.end ? "账号" : inh.from,
+    };
+  }
+
+  // 随机区间：08:00–21:30 起，时长 15–60 分钟，结束不晚于 22:30
+  function randomWindow() {
+    const toMin = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
+    const toStr = (n) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+    const earliest = toMin("08:00");
+    const latestStart = toMin("21:30");
+    const start = earliest + 5 * Math.floor(Math.random() * ((latestStart - earliest) / 5 + 1));
+    const dur = 15 + 5 * Math.floor(Math.random() * 10);
+    let end = start + dur;
+    if (end > toMin("22:30")) end = toMin("22:30");
+    return { start: toStr(start), end: toStr(end) };
+  }
+
+  function ensureChannel(provider) {
+    if (!draft.channels[provider]) draft.channels[provider] = { enabled: true };
+    return draft.channels[provider];
+  }
+  function ensureAccount(key) {
+    if (!draft.accounts[key]) draft.accounts[key] = { enabled: true };
+    return draft.accounts[key];
+  }
+  function prune(obj) {
+    for (const k of Object.keys(obj)) {
+      const v = obj[k];
+      for (const f of ["start", "end"]) if (!v[f]) delete v[f];
+      if (Object.keys(v).length === 0 || (Object.keys(v).length === 1 && v.enabled === true)) delete obj[k];
+    }
+  }
+
+  // ISO 时间 → 北京时间 HH:MM
+  function fmtHm(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(d);
+  }
+  // ISO 时间 → 北京时间 MM-DD HH:MM
+  function fmtDayHm(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(d);
+  }
+
+  function statusCell(a) {
+    if (!a.schedulable) {
+      return `<span class="tag muted">不支持签到</span>` + (a.extra ? "" : "");
+    }
+    const p = a.plan;
+    const today = a.today;
+    const rec = a.record || null;
+    const parts = [];
+    if (p && p.at) parts.push(`计划 <b>${esc(p.at)}</b>`);
+    else if (!a.effective.enabled) parts.push(`<span class="tag muted">已停用</span>`);
+    if (a.extra) parts.push(`<span class="tag gray">临时签到${a.extra.until ? " · 至 " + esc(a.extra.until) : ""}</span>`);
+
+    // 今日状态：动态。只有今天真的签到过才算「已签到」，过零点自动回到「未签到」。
+    const magpieSigned = today && ["claimed", "done"].includes(String(today.outcome));
+    const signedToday = (rec && a.recordSuccess !== false) || (!rec && magpieSigned);
+    if (signedToday) {
+      const when = rec?.at || today?.at || "";
+      parts.push(`<span class="tag done">已签到${when ? " " + esc(fmtHm(when)) : ""}</span>`);
+    } else if (rec) {
+      // 今天试过了，但服务端没有可领的东西
+      const label = rec.outcome === "unsupported" ? "无签到插件" : "无可领取";
+      parts.push(`<span class="tag muted">${label}</span>`);
+    } else if (p) {
+      const map = { done: ["done", "已签到"], running: ["pending", "签到中…"], missed: ["missed", "错过"], failed: ["failed", "失败"], noReward: ["muted", "无可领取"], unsupported: ["muted", "无签到插件"], invalid: ["invalid", "区间无效"], pending: ["pending", "待签到"] };
+      const [cls, label] = map[p.status] || ["muted", p.status];
+      parts.push(`<span class="tag ${cls}">${label}</span>`);
+    } else {
+      parts.push(`<span class="tag gray">未签到</span>`);
+    }
+    const msg = (p && p.msg) || (today && today.msg) || "";
+    const sub = msg ? `<div class="statusmsg" title="${esc(msg)}">${esc(msg)}</div>` : "";
+    // 最近一次签到（含往期），让历史可追溯
+    const last = a.lastRecord;
+    const lastLine = last && last.day !== snap.day
+      ? `<div class="lastline" title="${esc(last.msg || "")}">上次签到 ${esc(last.day)} ${esc(fmtHm(last.at) || "")}</div>`
+      : "";
+    return parts.join(" ") + sub + lastLine;
+  }
+
+  function render() {
+    if (!snap || !draft) return;
+    $("meta").textContent = `已登录 ${snap.summary.signedIn} 个账号 · ${snap.channels.length} 个渠道 · 其中 ${snap.summary.supported} 个账号支持签到 · 今日已签 ${snap.summary.done} · 现在 ${snap.now}`;
+    $("enabled").checked = draft.enabled !== false;
+    $("defStart").value = draft.defaults?.start || "09:00";
+    $("defEnd").value = draft.defaults?.end || "11:00";
+
+    const tbody = $("tbody");
+    if (!snap.channels.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty">没有读到已登录账号。确认 magpie 里有账号已登录后点「重新读取账号」。</td></tr>`;
+      syncTopButtons();
+      return;
+    }
+
+    const hideUnsupported = draft.hideUnsupported === true;
+    const hiddenSet = new Set(Array.isArray(draft.hidden) ? draft.hidden : []);
+    const rows = [];
+    for (const ch of snap.channels) {
+      const own = channelOf(ch.provider) || {};
+      const inh = defaultWindow();
+      const chStart = own.start || "";
+      const chEnd = own.end || "";
+      const enabled = own.enabled !== false;
+      const shown = ch.accounts.filter((a) => {
+        if (hiddenSet.has(a.key)) return false;
+        if (hideUnsupported && !a.schedulable) return false;
+        return true;
+      });
+      if (!shown.length) continue;
+      const done = shown.filter(
+        (a) =>
+          (a.record && a.recordSuccess !== false) ||
+          (!a.record && a.today && ["claimed", "done"].includes(String(a.today.outcome))),
+      ).length;
+      const supported = shown.filter((a) => a.schedulable).length;
+
+      rows.push(`
+        <tr class="ch" data-provider="${esc(ch.provider)}">
+          <td style="padding-left:16px;">
+            <div class="pname">${esc(ch.name)}
+              ${shown.length > 1 ? `<span class="badge">${shown.length} 个账号</span>` : ""}
+              ${supported ? `<span class="badge ok">${done}/${supported} 已签</span>` : `<span class="badge warn">渠道不支持签到</span>`}
+            </div>
+            <div class="sub">渠道区间${chStart || chEnd ? "" : ` · 继承默认 ${esc(inh.start)}–${esc(inh.end)}`}</div>
+          </td>
+          <td><input type="time" step="60" class="${chStart ? "" : "inherited"}" data-scope="channel" data-provider="${esc(ch.provider)}" data-field="start" value="${esc(chStart || inh.start)}" title="${chStart ? "渠道自己的开始时间" : "继承默认区间，改动后成为渠道设置"}" ${supported ? "" : "disabled"}></td>
+          <td><input type="time" step="60" class="${chEnd ? "" : "inherited"}" data-scope="channel" data-provider="${esc(ch.provider)}" data-field="end" value="${esc(chEnd || inh.end)}" title="${chEnd ? "渠道自己的结束时间" : "继承默认区间，改动后成为渠道设置"}" ${supported ? "" : "disabled"}></td>
+          <td><button class="mini" data-random="channel" data-provider="${esc(ch.provider)}" ${supported ? "" : "disabled"}>随机</button></td>
+          <td><label class="chk"><input type="checkbox" data-scope="channel" data-provider="${esc(ch.provider)}" data-field="enabled" ${enabled ? "checked" : ""} ${supported ? "" : "disabled"}> 启用</label></td>
+          <td></td>
+          <td style="text-align:right; padding-right:16px;">
+            <button class="mini ghost" data-clear="channel" data-provider="${esc(ch.provider)}" ${chStart || chEnd ? "" : "disabled"}>清除</button>
+          </td>
+        </tr>`);
+
+      for (const a of shown) {
+        const ownA = accountOf(a.key) || {};
+        const eff = effectiveOf(a.provider, a.key);
+        const label = a.user || a.account;
+        const subBits = [];
+        if (a.user && a.user !== a.provider && a.account !== a.user) subBits.push(esc(a.account));
+        if (a.magpieEnabled === false) subBits.push("magpie 已关闭该渠道签到");
+        if (a.extra) subBits.push("临时签到已开启");
+        const aStart = ownA.start || (a.extra?.start) || "";
+        const aEnd = ownA.end || (a.extra?.end) || "";
+        const aEnabled = ownA.enabled !== false;
+        const can = a.schedulable;
+        rows.push(`
+          <tr data-key="${esc(a.key)}">
+            <td><div class="indent">
+              <div class="acct-name" title="${esc(label)}">${esc(label)}</div>
+              <div class="sub" title="${esc(a.provider)}">${subBits.length ? subBits.join(" · ") + " · " : ""}生效 ${esc(eff.start)}–${esc(eff.end)}（${esc(eff.from)}）</div>
+            </div></td>
+            <td><input type="time" step="60" class="${aStart ? "" : "inherited"}" data-scope="account" data-key="${esc(a.key)}" data-field="start" value="${esc(aStart || inherited(a.provider).start)}" ${can ? "" : "disabled"}></td>
+            <td><input type="time" step="60" class="${aEnd ? "" : "inherited"}" data-scope="account" data-key="${esc(a.key)}" data-field="end" value="${esc(aEnd || inherited(a.provider).end)}" ${can ? "" : "disabled"}></td>
+            <td><button class="mini" data-random="account" data-key="${esc(a.key)}" ${can ? "" : "disabled"}>随机</button></td>
+            <td><label class="chk"><input type="checkbox" data-scope="account" data-key="${esc(a.key)}" data-field="enabled" ${aEnabled ? "checked" : ""} ${can ? "" : "disabled"}> 启用</label></td>
+            <td>${statusCell(a)}</td>
+            <td style="text-align:right; padding-right:16px;">
+              <button class="mini ghost" data-run="${esc(a.key)}" ${can ? "" : "disabled"} title="立即签到（不受区间限制）">立即</button>
+              ${a.extra
+                ? `<button class="mini ghost" data-remove-extra="${esc(a.key)}" title="取消临时增加的签到">取消临时</button>`
+                : `<button class="mini ghost" data-add-extra="${esc(a.key)}" title="临时增加签到（活动期间）">增加</button>`}
+              <button class="mini ghost" data-hide="${esc(a.key)}" title="隐藏这一行">隐藏</button>
+            </td>
+          </tr>`);
+      }
+    }
+    tbody.innerHTML = rows.join("");
+    renderHistory();
+    syncTopButtons();
+  }
+
+  function renderHistory() {
+    const body = $("historyBody");
+    const list = snap?.records || [];
+    $("historyMeta").textContent = list.length ? `共 ${list.length} 条 · 按天归档` : "";
+    if (!list.length) {
+      body.innerHTML = `<tr><td colspan="4" class="empty">还没有签到记录</td></tr>`;
+      return;
+    }
+    const reasonText = { manual: "手动", scheduled: "定时", magpie: "magpie" };
+    body.innerHTML = list
+      .map((r) => {
+        const when = r.at ? `${r.day} ${fmtHm(r.at)}` : r.day;
+        const outcome = r.success
+          ? `<span class="tag done">已签到${r.credit ? " +" + r.credit : ""}</span>`
+          : r.outcome === "unsupported"
+            ? `<span class="tag muted">无签到插件</span>`
+            : `<span class="tag muted">${esc(r.outcome || "未成功")}</span>`;
+        const msg = r.msg ? `<div class="statusmsg" title="${esc(r.msg)}">${esc(r.msg)}</div>` : "";
+        return `<tr>
+          <td style="white-space:nowrap;">${esc(when)}</td>
+          <td><div class="acct-name" title="${esc(r.key)}">${esc(r.providerName)}${r.user ? " · " + esc(r.user) : ""}</div></td>
+          <td>${esc(reasonText[r.reason] || r.reason || "-")}</td>
+          <td>${outcome}${msg}</td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  function applySnapshot(next) {
+    snap = next;
+    if (!dirty) {
+      draft = clone(next.config);
+      clearDirty();
+    }
+    render();
+  }
+
+  // ---- 顶部两个开关 ----
+  function syncTopButtons() {
+    const hideBtn = $("btnHideUnsupported");
+    const on = draft?.hideUnsupported === true;
+    const hiddenCount = Array.isArray(draft?.hidden) ? draft.hidden.length : 0;
+    hideBtn.textContent = on
+      ? `显示无法签到账号${hiddenCount ? `（已隐藏 ${hiddenCount}）` : ""}`
+      : "隐藏无法签到账号";
+    hideBtn.classList.toggle("on", on);
+    $("btnAddCheckin").textContent = "增加签到";
+  }
+
+  // ---- 临时签到弹窗 ----
+  let extraKey = "";
+  function fillExtraPicker(selected) {
+    const sel = $("extraPick");
+    const list = (snap?.accounts || []).slice().sort((a, b) =>
+      a.providerName.localeCompare(b.providerName, "zh-Hans-CN") || a.account.localeCompare(b.account),
+    );
+    sel.innerHTML = list
+      .map(
+        (a) =>
+          `<option value="${esc(a.key)}"${a.key === selected ? " selected" : ""}>${esc(a.providerName)} · ${esc(
+            a.user || a.account,
+          )}${a.schedulable ? "" : "（原本不支持签到）"}</option>`,
+      )
+      .join("");
+  }
+  function syncExtraTarget() {
+    const key = $("extraPick").value || extraKey;
+    const acct = snap?.accounts?.find((a) => a.key === key);
+    if (!acct) return;
+    extraKey = key;
+    const eff = effectiveOf(acct.provider, key);
+    $("extraTarget").textContent = `${acct.providerName} · ${acct.user || acct.account}（${key}）`;
+    $("extraStart").value = eff.start;
+    $("extraEnd").value = eff.end;
+  }
+  function openExtraModal(key) {
+    if (!snap?.accounts?.length) {
+      toast("没有读到账号", "err");
+      return;
+    }
+    fillExtraPicker(key || "");
+    syncExtraTarget();
+    $("extraUntil").value = "";
+    $("extraNote").value = "";
+    $("extraModal").classList.add("show");
+  }
+  function closeExtraModal() {
+    $("extraModal").classList.remove("show");
+    extraKey = "";
+  }
+
+  async function load() {
+    try {
+      const next = await api("/api/snapshot");
+      applySnapshot(next);
+    } catch (e) {
+      $("meta").textContent = `读取失败：${e.message}`;
+      $("tbody").innerHTML = `<tr><td colspan="7" class="empty">读取账号失败：${esc(e.message)}<br>插件服务可能刚启动，点「重新读取账号」重试。</td></tr>`;
+    }
+  }
+
+  async function save() {
+    if (!draft) return;
+    $("btnSave").disabled = true;
+    try {
+      prune(draft.channels);
+      prune(draft.accounts);
+      const res = await api("/api/config", { body: { config: draft } });
+      snap = res.snapshot;
+      draft = clone(res.config);
+      clearDirty();
+      render();
+      toast("已保存");
+    } catch (e) {
+      toast(`保存失败：${e.message}`, "err");
+      $("btnSave").disabled = false;
+    }
+  }
+
+  function setField(scope, id, field, value) {
+    if (scope === "channel") {
+      const ch = ensureChannel(id);
+      if ((field === "start" || field === "end") && !value) delete ch[field];
+      else ch[field] = value;
+    } else {
+      const acct = ensureAccount(id);
+      if ((field === "start" || field === "end") && !value) delete acct[field];
+      else acct[field] = value;
+    }
+  }
+
+  document.addEventListener("input", (ev) => {
+    const el = ev.target;
+    if (!(el instanceof HTMLInputElement)) return;
+    if (el.id === "defStart" || el.id === "defEnd") {
+      if (!draft) return;
+      draft.defaults = draft.defaults || {};
+      draft.defaults[el.id === "defStart" ? "start" : "end"] = el.value || (el.id === "defStart" ? "09:00" : "11:00");
+      markDirty();
+      return;
+    }
+    if (el.dataset.scope === "channel" && el.dataset.provider) {
+      const value = el.type === "checkbox" ? el.checked : el.value;
+      setField("channel", el.dataset.provider, el.dataset.field, value);
+      markDirty();
+    } else if (el.dataset.scope === "account" && el.dataset.key) {
+      const value = el.type === "checkbox" ? el.checked : el.value;
+      setField("account", el.dataset.key, el.dataset.field, value);
+      markDirty();
+    }
+  });
+
+  document.addEventListener("click", async (ev) => {
+    const el = ev.target.closest("button");
+    if (!el) return;
+
+    if (el.dataset.random === "channel") {
+      const w = randomWindow();
+      const ch = ensureChannel(el.dataset.provider);
+      ch.start = w.start; ch.end = w.end;
+      markDirty(); render();
+      return;
+    }
+    if (el.dataset.random === "account") {
+      const w = randomWindow();
+      const acct = ensureAccount(el.dataset.key);
+      acct.start = w.start; acct.end = w.end;
+      markDirty(); render();
+      return;
+    }
+    if (el.dataset.clear === "channel") {
+      const provider = el.dataset.provider;
+      delete draft.channels[provider];
+      for (const key of Object.keys(draft.accounts)) {
+        if (key.split("|")[0] === provider) delete draft.accounts[key];
+      }
+      markDirty(); render();
+      return;
+    }
+    if (el.dataset.run) {
+      const key = el.dataset.run;
+      el.disabled = true;
+      el.textContent = "…";
+      try {
+        const res = await api("/api/run", { body: { key } });
+        snap = res.snapshot;
+        render();
+        toast(res.ok ? `签到完成：${res.msg}` : `签到失败：${res.msg}`, res.ok ? "" : "err");
+      } catch (e) {
+        el.disabled = false;
+        el.textContent = "立即";
+        toast(`签到失败：${e.message}`, "err");
+      }
+      return;
+    }
+    if (el.dataset.hide) {
+      const key = el.dataset.hide;
+      const res = await api("/api/hide", { body: { key, hidden: true } });
+      snap = res.snapshot;
+      draft = clone(res.snapshot.config);
+      clearDirty();
+      render();
+      toast("已隐藏该账号，点顶部「隐藏无法签到账号」旁的显示按钮可恢复");
+      return;
+    }
+    if (el.dataset.addExtra) {
+      openExtraModal(el.dataset.addExtra);
+      return;
+    }
+    if (el.dataset.removeExtra) {
+      const key = el.dataset.removeExtra;
+      if (!confirm("取消这个账号的临时签到？")) return;
+      const res = await api("/api/extra", { body: { key, _method: "DELETE" } });
+      snap = res.snapshot;
+      draft = clone(res.snapshot.config);
+      clearDirty();
+      render();
+      toast("已取消临时签到");
+      return;
+    }
+  });
+
+  $("btnSave").addEventListener("click", save);
+
+  $("btnClearRecords").addEventListener("click", async () => {
+    if (!confirm("清空今天的签到记录？（不影响 magpie 自己的记录）")) return;
+    try {
+      const res = await api("/api/records", { body: {} });
+      snap = res.snapshot;
+      render();
+      toast(`已清空 ${res.cleared} 条记录`);
+    } catch (e) {
+      toast(`清理失败：${e.message}`, "err");
+    }
+  });
+
+  // 隐藏 / 显示「无法签到」的账号
+  $("btnHideUnsupported").addEventListener("click", async () => {
+    if (!draft) return;
+    draft.hideUnsupported = draft.hideUnsupported !== true;
+    // 再次点击显示时，把手动隐藏的账号也一起放出来
+    if (!draft.hideUnsupported) draft.hidden = [];
+    syncTopButtons();
+    markDirty();
+    render();
+    try {
+      const res = await api("/api/config", { body: { config: draft } });
+      snap = res.snapshot;
+      draft = clone(res.config);
+      clearDirty();
+      render();
+      toast(draft.hideUnsupported ? "已隐藏无法签到的账号" : "已显示无法签到的账号");
+    } catch (e) {
+      toast(`操作失败：${e.message}`, "err");
+    }
+  });
+
+  // 临时增加签到
+  $("btnAddCheckin").addEventListener("click", () => openExtraModal(""));
+
+  $("extraPick").addEventListener("change", syncExtraTarget);
+  $("extraCancel").addEventListener("click", closeExtraModal);
+  $("extraModal").addEventListener("click", (ev) => {
+    if (ev.target === $("extraModal")) closeExtraModal();
+  });
+  $("extraOk").addEventListener("click", async () => {
+    const key = $("extraPick").value || extraKey;
+    if (!key) {
+      toast("先选一个账号", "err");
+      return;
+    }
+    const start = $("extraStart").value;
+    const end = $("extraEnd").value;
+    if (start && end && end <= start) {
+      toast("结束时间要晚于开始时间", "err");
+      return;
+    }
+    try {
+      const res = await api("/api/extra", {
+        body: { key, start, end, until: $("extraUntil").value || "", note: $("extraNote").value || "" },
+      });
+      snap = res.snapshot;
+      draft = clone(res.snapshot.config);
+      clearDirty();
+      closeExtraModal();
+      render();
+      toast(`已为 ${key} 开启临时签到`);
+    } catch (e) {
+      toast(`增加签到失败：${e.message}`, "err");
+    }
+  });
+  $("btnRefresh").addEventListener("click", async () => {
+    try {
+      $("btnRefresh").disabled = true;
+      const next = await api("/api/refresh");
+      clearDirty();
+      applySnapshot(next);
+      toast(`已读取 ${next.summary.signedIn} 个已登录账号`);
+    } catch (e) {
+      toast(`刷新失败：${e.message}`, "err");
+    } finally {
+      $("btnRefresh").disabled = false;
+    }
+  });
+
+  $("enabled").addEventListener("change", (ev) => {
+    draft.enabled = ev.target.checked;
+    markDirty();
+  });
+
+  $("randDefault").addEventListener("click", () => {
+    const w = randomWindow();
+    draft.defaults = w;
+    $("defStart").value = w.start;
+    $("defEnd").value = w.end;
+    markDirty();
+  });
+
+  $("randAll").addEventListener("click", () => {
+    if (!confirm("给每个渠道随机生成区间，并清除已有的账号单独设置？")) return;
+    draft.channels = {};
+    draft.accounts = {};
+    for (const ch of snap.channels) {
+      if (!ch.supported) continue;
+      draft.channels[ch.provider] = { ...randomWindow(), enabled: true };
+    }
+    markDirty();
+    render();
+    toast("已随机生成，记得保存");
+  });
+
+  window.addEventListener("beforeunload", (ev) => {
+    if (!dirty) return;
+    ev.preventDefault();
+    ev.returnValue = "";
+  });
+
+  load();
+  setInterval(async () => {
+    if (dirty || busy) return;
+    try {
+      const next = await api("/api/snapshot");
+      applySnapshot(next);
+    } catch {
+      /* 后台轮询失败不打扰 */
+    }
+  }, 20000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+// magpie 管理 API 客户端：http://127.0.0.1:3430
+//
+// 鉴权：Settings › Network and sharing › Browser access 的 k= 参数
+// （存在 ~/.config/magpie/web-page.json 的 key 字段）。
+// 流程：GET /api/usage/checkins/off?k=<key> 拿 Set-Cookie → 之后带 cookie 请求。
+// 签到：POST /api/usage/plugin-checkin  {provider, account?}
+import { readFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+
+const BASE = "http://127.0.0.1:3430"
+const WEB_PAGE = path.join(os.homedir(), ".config", "magpie", "web-page.json")
+
+export function webKey() {
+  try {
+    const d = JSON.parse(readFileSync(WEB_PAGE, "utf8"))
+    return typeof d?.key === "string" ? d.key.trim() : ""
+  } catch {
+    return ""
+  }
+}
+
+let cookie = ""
+
+export function hasCookie() {
+  return !!cookie
+}
+
+export async function login() {
+  const k = webKey()
+  if (!k) throw new Error("web-page.json 里没有 Browser access key")
+  const res = await fetch(`${BASE}/api/usage/checkins/off?k=${encodeURIComponent(k)}`, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(10_000),
+  })
+  const raw = res.headers.getSetCookie?.() ?? []
+  const single = res.headers.get("set-cookie")
+  const all = raw.length ? raw : single ? [single] : []
+  if (all.length) cookie = all.map((c) => c.split(";")[0]).join("; ")
+  if (!cookie) {
+    const probe = await fetch(`${BASE}/api/usage/checkins/off`, { signal: AbortSignal.timeout(10_000) })
+    const text = await probe.text()
+    if (probe.ok && /^\[/.test(text.trim())) return cookie
+    throw new Error(`login failed: HTTP ${res.status}`)
+  }
+  return cookie
+}
+
+async function getJson(pathname, timeout = 15_000) {
+  if (!cookie) await login()
+  const url = `${BASE}${pathname}`
+  let res = await fetch(url, { headers: cookie ? { cookie } : {}, signal: AbortSignal.timeout(timeout) })
+  if (res.status === 401 || res.status === 403) {
+    cookie = ""
+    await login()
+    res = await fetch(url, { headers: cookie ? { cookie } : {}, signal: AbortSignal.timeout(timeout) })
+  }
+  const text = await res.text()
+  if (!res.ok) throw new Error(`${pathname}: HTTP ${res.status} ${text.slice(0, 160)}`)
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(`${pathname} 返回的不是 JSON：${text.slice(0, 160)}`)
+  }
+}
+
+/** 待签到/签到状态列表（GET /api/usage/checkins/off） */
+export function listCheckinProviders() {
+  return getJson("/api/usage/checkins/off")
+}
+
+/** 近 30 天用量（取其中的 accounts 作为用户名提示） */
+export async function listUsageAccounts() {
+  try {
+    const d = await getJson("/api/usage", 20_000)
+    return Array.isArray(d?.accounts) ? d.accounts : []
+  } catch {
+    return []
+  }
+}
+
+/** 触发签到：provider 必填，account 可选（多账号渠道的 slot） */
+export async function triggerCheckin({ provider, account }) {
+  if (!cookie) await login()
+  const url = `${BASE}/api/usage/plugin-checkin`
+  const body = { provider }
+  if (account && account !== provider) body.account = account
+
+  const doPost = () =>
+    fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(120_000),
+    })
+
+  let res = await doPost()
+  if (res.status === 401 || res.status === 403) {
+    cookie = ""
+    await login()
+    res = await doPost()
+  }
+  const text = await res.text()
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status} ${text.slice(0, 200)}`)
+  return text ? JSON.parse(text) : []
+}
+
+// 拿到签到积分 = 真的签到了
+export const SUCCESS_OUTCOMES = ["claimed", "done"]
+// 服务端明确说「今天没有可领的」——不算失败，只是没东西可领
+export const NO_REWARD_OUTCOMES = ["ineligible", "inactive", "already", "skipped", "expired"]
+
+/** 汇总签到响应，给计划里存一句人话 */
+export function summarizeCheckin(result) {
+  const rows = Array.isArray(result) ? result : result ? [result] : []
+  // 空结果：这个渠道根本没有签到插件
+  if (!rows.length) return { outcome: "unsupported", msg: "该渠道没有签到插件，没有返回结果", success: false, noReward: false, unsupported: true }
+  const ok = rows.filter((r) => SUCCESS_OUTCOMES.includes(String(r.outcome || "")))
+  const noReward = rows.filter((r) => NO_REWARD_OUTCOMES.includes(String(r.outcome || "")))
+  const bad = rows.filter(
+    (r) => !SUCCESS_OUTCOMES.includes(String(r.outcome || "")) && !NO_REWARD_OUTCOMES.includes(String(r.outcome || "")),
+  )
+  const msg = rows
+    .map((r) => `${r.user ? r.user + "：" : ""}${r.msg || r.outcome || "未知"}`)
+    .join(" · ")
+  const outcome = ok.length
+    ? String(ok[0].outcome)
+    : noReward.length
+      ? String(noReward[0].outcome)
+      : bad.length
+        ? String(bad[0]?.outcome || "failed")
+        : String(rows[0]?.outcome || "")
+  return {
+    outcome,
+    msg,
+    credit: rows.reduce((n, r) => n + (Number(r.credit) || 0), 0),
+    success: ok.length > 0,
+    noReward: !ok.length && noReward.length > 0,
+    unsupported: false,
+  }
+}
