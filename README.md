@@ -1,49 +1,46 @@
 # magpie-plugins
 
-自用的 [Magpie](https://github.com/yetone/magpie) 插件集合。每个插件放在独立子目录，用 `github:<owner>/<repo>/<folder>` 形式安装。
+自用的 [Magpie](https://github.com/yetone/magpie) 插件集合。
 
 ## 插件列表
 
 | 目录 | 插件 | 说明 |
 | --- | --- | --- |
-| [`random-checkin/`](random-checkin/) | 随机签到 | 按渠道/账号在每天的时间区间内随机时刻自动签到，替代 magpie 内置的统一签到 |
+| [`plugins/random-checkin/`](plugins/random-checkin/) | 随机签到 | 按渠道/账号在每天的时间区间内随机时刻自动签到，替代 magpie 内置的统一签到 |
 
 ## 安装
 
-在 Magpie 的插件管理里添加以下来源，或直接编辑 `~/.config/magpie/plugins.json`：
-
-```json
-{ "spec": "github:Helix3781/magpie-plugins/random-checkin" }
+```bash
+magpie plugin add github:Helix3781/magpie-plugins
 ```
 
-本地开发时也可以直接指向本地目录：
+或手动编辑 `~/.config/magpie/plugins.json`：
 
 ```json
-{ "spec": "/绝对路径/random-checkin" }
+{ "spec": "github:Helix3781/magpie-plugins" }
 ```
 
----
+## 仓库结构
 
-## random-checkin（随机签到）
+```
+index.mjs              仓库入口：把各子插件转出去，magpie 加载它时子插件一起加载
+plugins/<名字>/        每个子插件一个目录，各有自己的 package.json
+```
 
-### 做什么
+### 为什么是这个结构
 
-- **分账号随机区间签到**：每个渠道、每个账号都可以单独设定签到时间区间；当天在区间内随机取一刻签到。区间继承顺序：账号 > 渠道 > 全局默认。错过区间记「错过」，不会在区间外补签。
-- **隐藏无法签到的账号**：顶部「隐藏无法签到账号」一键折叠所有 magpie 不支持签到的账号；每行还有单独的「隐藏」按钮。
-- **临时增加签到**：活动期间给某个原本不支持签到的账号临时开启签到，可设区间、截止日、备注；到期自动失效。
-- **动态签到状态**：今天真的签到过才显示「已签到」（带具体时刻），跨过零点自动回到「未签到」；服务端说没有可领的显示「无可领取」，没有签到插件显示「无签到插件」。
-- **签到记录归档**：按天归档最近 30 天的签到记录（时间 / 账号 / 方式 / 结果 / 积分），页面上有「最近签到记录」表。
+Magpie 安装 GitHub 插件走的是 `bun add`，而 **bun 不支持 git 依赖的子目录**：
+`github:owner/repo/path`、`github:owner/repo#path`、`github:owner/repo#workspace:pkg`
+实测全部 404（bun 会把 `#` 后面当 tarball 的 ref 去 codeload 取）。
 
-### 安装后的配置
+所以「一个仓库 = 一个可被 magpie 装上的插件」是能成立的；要放多个插件时：
 
-- 配置文件：`~/.config/magpie/magpie-random-checkin/config.json`
-- 状态与签到记录：`~/.config/magpie/magpie-random-checkin/state.json`
-- 本地服务端口：3495（可在插件 option 里改）
+- 仓库根做成一个可加载的插件（有自己的 `package.json` + `index.mjs`），
+  入口把子插件的 `server` 转发出去——magpie 的插件宿主看到模块导出的带
+  `server` 的对象，就会当成各自的插件加载；
+- 想只装其中一个子插件，用本地路径装：
+  `magpie plugin add /path/to/magpie-plugins/plugins/random-checkin`。
 
-### 建议
-
-Magpie 自带的统一签到（`checkinAt`，默认 09:04）建议保持关闭，避免两个时间点重复请求。
-
-### 许可
+## 许可
 
 MIT

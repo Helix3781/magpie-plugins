@@ -12,13 +12,21 @@
 
 ## 安装
 
-Magpie 插件管理里添加：
+随仓库一起装（推荐）：
 
-```json
-{ "spec": "github:Helix3781/magpie-plugins/random-checkin" }
+```bash
+magpie plugin add github:Helix3781/magpie-plugins
 ```
 
-或直接编辑 `~/.config/magpie/plugins.json`。
+或只装这一个子插件（本地路径）：
+
+```bash
+magpie plugin add /path/to/magpie-plugins/plugins/random-checkin
+```
+
+> Magpie 安装 GitHub 插件走 `bun add`，bun 不支持 git 依赖的子目录
+> （`github:owner/repo#path` 一律 404），所以「一个仓库一个插件」是能被装上的，
+> 多插件则各自独立安装。
 
 ## 配置与数据位置
 

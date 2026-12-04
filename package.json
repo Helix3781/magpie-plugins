@@ -1,0 +1,52 @@
+{
+  "name": "magpie-plugins",
+  "version": "0.2.0",
+  "private": true,
+  "description": "自用的 Magpie 插件集合：随机签到等",
+  "type": "module",
+  "license": "MIT",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "workspaces": [
+    "plugins/*"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Helix3781/magpie-plugins.git"
+  },
+  "keywords": [
+    "magpie",
+    "plugin",
+    "magpie-plugin"
+  ],
+  "files": [
+    "index.mjs",
+    "plugins/",
+    "README.md",
+    "LICENSE"
+  ],
+  "magpie": {
+    "name": "Magpie 插件集",
+    "icon": "plugins/random-checkin/page/icon.svg",
+    "page": {
+      "title": "随机签到",
+      "titles": {
+        "zh": "随机签到",
+        "en": "Random Check-in"
+      },
+      "file": "plugins/random-checkin/page/index.html",
+      "icon": "plugins/random-checkin/page/icon.svg",
+      "keepAlive": true,
+      "service": {
+        "port": 3495,
+        "option": "port"
+      }
+    },
+    "permissions": [],
+    "options": {
+      "port": 3495
+    }
+  }
+}
