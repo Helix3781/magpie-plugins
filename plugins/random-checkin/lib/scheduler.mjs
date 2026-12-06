@@ -100,7 +100,8 @@ function replan() {
     state.plans = {}
   }
   for (const account of cache.accounts) {
-    if (!schedulable(account, day)) continue
+    // 被停用的账号不排程，残留的计划也一并清掉
+    if (!schedulable(account, day) || !effective(account).enabled) continue
     const win = effective(account)
     if (!win.valid) {
       state.plans[account.key] = { day, at: "", window: [win.start, win.end], status: "invalid", msg: "区间无效（结束需晚于开始）", outcome: "", ranAt: "" }
@@ -123,7 +124,7 @@ function replan() {
   }
   for (const key of Object.keys(state.plans)) {
     const acct = cache.accounts.find((a) => a.key === key)
-    if (!acct || !schedulable(acct, day)) delete state.plans[key]
+    if (!acct || !schedulable(acct, day) || !effective(acct).enabled) delete state.plans[key]
   }
   saveState(state)
 }
@@ -206,7 +207,9 @@ async function tick() {
       dirty = true
     }
 
-    const live = new Set(cache.accounts.filter((a) => schedulable(a, day)).map((a) => a.key))
+    const live = new Set(
+      cache.accounts.filter((a) => schedulable(a, day) && effective(a).enabled).map((a) => a.key),
+    )
     for (const key of Object.keys(state.plans)) {
       if (!live.has(key)) {
         delete state.plans[key]

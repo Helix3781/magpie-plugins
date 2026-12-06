@@ -1,6 +1,6 @@
 {
   "name": "magpie-plugins",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "自用的 Magpie 插件集合：随机签到等",
   "type": "module",

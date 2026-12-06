@@ -1,6 +1,6 @@
 {
   "name": "magpie-random-checkin",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "随机区间签到：按渠道/账号在每天的时间区间内随机时刻自动签到；支持隐藏无法签到的账号、临时增加签到、按天归档签到记录",
   "type": "module",
   "main": "./index.mjs",
