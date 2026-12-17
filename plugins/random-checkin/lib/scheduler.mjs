@@ -4,7 +4,7 @@
 // 服务常驻，每 20 秒 tick；状态持久化到 state.json，重启不重复签到、跨天自动重排。
 import { beijingDay, beijingMinute, hhmmToMin, loadConfig, loadState, saveConfig, saveState, minToHhmm, recordCheckin } from "./store.mjs"
 import { readAccounts } from "./accounts.mjs"
-import { listCheckinProviders, listUsageAccounts, triggerCheckin, summarizeCheckin } from "./magpie-api.mjs"
+import { listCheckinProviders, listUsageAccounts, triggerCheckin, triggerCheckinAccount, summarizeCheckin } from "./magpie-api.mjs"
 
 const TICK_MS = 20_000
 const ACCOUNTS_TTL = 30_000
@@ -155,7 +155,15 @@ async function runAccount(account, reason = "scheduled") {
   plan.reason = reason
   saveState(state)
   try {
-    const result = await triggerCheckin({ provider: account.provider, account: account.account })
+    // 优先走「按账号精确签到」：能命中 checkinOff 之外的账号，也是 Magpie 设置页「立即签到」的路径。
+    // 旧版 Magpie 没有这条路由（404/400），回退到渠道级 plugin-checkin。
+    let result
+    try {
+      result = await triggerCheckinAccount({ provider: account.provider, authKey: account.authKey })
+    } catch (e) {
+      log(`checkin-account 不可用（${account.checkinKey}）：`, e?.message ?? e)
+      result = await triggerCheckin({ provider: account.provider, account: account.account })
+    }
     const summary = summarizeCheckin(result)
     // 拿到积分才算「已签到」；服务端说没有可领的，记为「无可领取」
     plan.status = summary.success ? "done" : summary.noReward ? "noReward" : summary.unsupported ? "unsupported" : "failed"

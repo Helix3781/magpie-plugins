@@ -116,9 +116,9 @@ export function readAccounts(live = {}) {
       providerName: providerName(provider, nameHints),
       account,
       user: cleanUser(entry.accountId || (rec && rec.user) || ""),
-      supported: Object.prototype.hasOwnProperty.call(checkinCfg, provider),
+      supported: checkinCfg[provider] === true,
       magpieEnabled: checkinCfg[provider] !== false,
-      checkinKey: key,
+      checkinKey: `${provider}|${authKey}`,
       today: rec && rec.day === day ? rec : null,
     })
   }
