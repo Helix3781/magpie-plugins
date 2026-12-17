@@ -108,7 +108,9 @@ export function readAccounts(live = {}) {
     if (!provider) continue
     const key = `${provider}|${account}`
     const entry = auth[authKey] || {}
-    const rec = records[key] || null
+    // Magpie 自己的签到记录以「渠道|plugin-auth 原始键」为键（含 #槽位），
+    // 而插件展示用「渠道|账号名」，两种都要试，否则带 # 的账号永远读不到当天记录。
+    const rec = records[`${provider}|${authKey}`] || records[key] || null
     out.push({
       key,
       authKey,

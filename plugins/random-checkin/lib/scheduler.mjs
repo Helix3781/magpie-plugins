@@ -7,6 +7,9 @@ import { readAccounts } from "./accounts.mjs"
 import { listCheckinProviders, listUsageAccounts, triggerCheckin, triggerCheckinAccount, summarizeCheckin } from "./magpie-api.mjs"
 
 const TICK_MS = 20_000
+/** 服务端说「要人去做点什么」的结果：不是失败，是待人工 */
+const MANUAL_OUTCOMES = ["captcha", "action_required", "action"]
+
 const ACCOUNTS_TTL = 30_000
 
 const log = (...a) => console.error("[random-checkin]", ...a)
@@ -165,8 +168,18 @@ async function runAccount(account, reason = "scheduled") {
       result = await triggerCheckin({ provider: account.provider, account: account.account })
     }
     const summary = summarizeCheckin(result)
-    // 拿到积分才算「已签到」；服务端说没有可领的，记为「无可领取」
-    plan.status = summary.success ? "done" : summary.noReward ? "noReward" : summary.unsupported ? "unsupported" : "failed"
+    // 拿到积分才算「已签到」；服务端说没有可领的，记为「无可领取」；
+    // 需要人去网页点一下的（captcha / action_required），记为「待人工」而不是「失败」。
+    const needsManual = MANUAL_OUTCOMES.includes(String(summary.outcome || ""))
+    plan.status = summary.success
+      ? "done"
+      : summary.noReward
+        ? "noReward"
+        : summary.unsupported
+          ? "unsupported"
+          : needsManual
+            ? "manual"
+            : "failed"
     plan.outcome = summary.outcome
     plan.msg = summary.msg
     plan.credit = summary.credit || 0
@@ -389,6 +402,7 @@ export function getSnapshot() {
 export async function refreshNow(force = true) {
   await ensureAccounts(force)
   replan()
+  reconcileSignedPlans(cache.accounts)
   return getSnapshot()
 }
 
@@ -486,4 +500,39 @@ export function start() {
 export function stop() {
   if (timer) clearInterval(timer)
   timer = null
+}
+
+/**
+ * 用 Magpie 自己的签到记录回填计划状态。
+ * 场景：账号在插件之外被签成（设置页「立即签到」、别的工具直接调 API），
+ * 插件的 plan 还停在 pending/unsupported，看板就会显示与实际积分不符的状态。
+ */
+export function reconcileSignedPlans(accounts = []) {
+  const day = beijingDay()
+  let changed = false
+  for (const account of accounts) {
+    const plan = state.plans?.[account.key]
+    if (!plan || plan.day !== day) continue
+    // 用 Magpie 侧的当天记录（account.today）为准；插件自己的 record 是历史缓存，可能更旧。
+    const rec = account.today || account.record
+    if (!rec || rec.day !== day) continue
+    const outcome = String(rec.outcome || "")
+    if (["claimed", "done"].includes(outcome)) {
+      if (plan.status === "done") continue
+      plan.status = "done"
+    } else if (MANUAL_OUTCOMES.includes(outcome)) {
+      if (plan.status === "manual") continue
+      plan.status = "manual"
+    } else {
+      continue
+    }
+    plan.outcome = outcome
+    plan.credit = rec.credit || plan.credit || 0
+    plan.ranAt = rec.at || plan.ranAt || ""
+    // 签成了就别再挂着上一轮的报错文案（例如旧的「无签到插件」）
+    plan.msg = rec.msg || (["claimed", "done"].includes(outcome) ? "" : plan.msg)
+    changed = true
+  }
+  if (changed) saveState(state)
+  return changed
 }

@@ -147,7 +147,14 @@ export function summarizeCheckin(result) {
   const rows = Array.isArray(result) ? result : result ? [result] : []
   // 空结果：接口没返回任何账号。最常见的原因是账号被排除在 Magpie 每日签到之外
   // （settings.checkinOff），而不是「渠道没有签到插件」——后者会误导排查方向。
-  if (!rows.length) return { outcome: "empty", msg: "接口没有返回任何账号（多半是该账号被排除在 Magpie 每日签到之外）", success: false, noReward: false, unsupported: false }
+  if (!rows.length)
+    return {
+      outcome: "empty",
+      msg: "接口没有返回任何账号：多为这个登录键在 Magpie 里对不上（重复登录项、缺 #槽位），或该账号被排除在每日签到之外",
+      success: false,
+      noReward: false,
+      unsupported: false,
+    }
   const ok = rows.filter((r) => SUCCESS_OUTCOMES.includes(String(r.outcome || "")))
   const noReward = rows.filter((r) => NO_REWARD_OUTCOMES.includes(String(r.outcome || "")))
   const bad = rows.filter(

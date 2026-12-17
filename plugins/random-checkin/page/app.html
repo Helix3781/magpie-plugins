@@ -380,11 +380,12 @@
       const when = rec?.at || today?.at || "";
       parts.push(`<span class="tag done">已签到${when ? " " + esc(fmtHm(when)) : ""}</span>`);
     } else if (rec) {
-      // 今天试过了，但服务端没有可领的东西
-      const label = rec.outcome === "unsupported" ? "无签到插件" : "无可领取";
-      parts.push(`<span class="tag muted">${label}</span>`);
+      // 今天试过了，但服务端没有可领的东西；需要人去点一下的不叫「失败」
+      const manualRec = ["captcha", "action_required", "action"].includes(String(rec.outcome || ""));
+      const label = rec.outcome === "unsupported" ? "无签到插件" : manualRec ? "待人工领取" : "无可领取";
+      parts.push(`<span class="tag ${manualRec ? "pending" : "muted"}">${label}</span>`);
     } else if (p) {
-      const map = { done: ["done", "已签到"], running: ["pending", "签到中…"], missed: ["missed", "错过"], failed: ["failed", "失败"], noReward: ["muted", "无可领取"], unsupported: ["muted", "无签到插件"], invalid: ["invalid", "区间无效"], pending: ["pending", "待签到"] };
+      const map = { done: ["done", "已签到"], running: ["pending", "签到中…"], missed: ["missed", "错过"], failed: ["failed", "失败"], manual: ["pending", "待人工领取"], noReward: ["muted", "无可领取"], unsupported: ["muted", "无签到插件"], invalid: ["invalid", "区间无效"], pending: ["pending", "待签到"] };
       const [cls, label] = map[p.status] || ["muted", p.status];
       parts.push(`<span class="tag ${cls}">${label}</span>`);
     } else {
