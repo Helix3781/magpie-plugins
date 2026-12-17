@@ -4,13 +4,18 @@
 // 服务常驻，每 20 秒 tick；状态持久化到 state.json，重启不重复签到、跨天自动重排。
 import { beijingDay, beijingMinute, hhmmToMin, loadConfig, loadState, saveConfig, saveState, minToHhmm, recordCheckin } from "./store.mjs"
 import { readAccounts } from "./accounts.mjs"
-import { listCheckinProviders, listUsageAccounts, triggerCheckin, triggerCheckinAccount, summarizeCheckin } from "./magpie-api.mjs"
+import { listCheckinProviders, listUsageAccounts, setCheckinAt, triggerCheckin, triggerCheckinAccount, summarizeCheckin } from "./magpie-api.mjs"
 
 const TICK_MS = 20_000
 /** 服务端说「要人去做点什么」的结果：不是失败，是待人工 */
 const MANUAL_OUTCOMES = ["captcha", "action_required", "action"]
 
 const ACCOUNTS_TTL = 30_000
+
+/** 当前执行方式：delegate（委托原生）/ monitor（只观察）/ local（插件自己签） */
+function mode() {
+  return ["delegate", "monitor", "local"].includes(config.mode) ? config.mode : "delegate"
+}
 
 const log = (...a) => console.error("[random-checkin]", ...a)
 
@@ -27,6 +32,10 @@ export function getConfig() {
 export function reloadConfig() {
   config = loadConfig()
   replan()
+  // 切出 delegate 时立刻把自己写过的时刻删掉，不等下一个 tick
+  if (mode() !== "delegate") {
+    cleanupDelegated(new Set()).catch((e) => log("cleanupDelegated failed:", e?.message ?? e))
+  }
 }
 
 function effective(account) {
@@ -130,6 +139,53 @@ function replan() {
     if (!acct || !schedulable(acct, day) || !effective(acct).enabled) delete state.plans[key]
   }
   saveState(state)
+}
+
+/**
+ * 把「计划时刻」写进 Magpie 原生自动签到（settings.checkinAtOf）。
+ * 原生到点用自己的签到实现去签；插件不再自己发起。
+ * 同样的 (day, at) 只写一次，避免每 20 秒刷一遍设置。
+ */
+async function pushDelegated(account, plan, day) {
+  const by = account.checkinKey || account.key // checkinAtOf 的键必须是「provider|authKey」（含 # 槽位）
+  state.delegated = state.delegated || {}
+  const prev = state.delegated[account.key]
+  if (prev && prev.day === day && prev.at === plan.at && prev.by === by) return false
+  try {
+    await setCheckinAt(by, plan.at)
+  } catch (e) {
+    log("写入原生签到时刻失败:", account.key, e?.message ?? e)
+    return false
+  }
+  state.delegated[account.key] = { day, at: plan.at, by }
+  saveState(state)
+  log(`delegate ${account.key} → 原生 ${plan.at}`)
+  return true
+}
+
+/**
+ * 不再由插件掌管的账号（换模式 / 停用 / 计划消失）→ 把自己写过的时刻删掉，交还原生默认。
+ * 失败时保留记录，10 分钟后再试，避免每 tick 刷日志。
+ */
+async function cleanupDelegated(live) {
+  const all = state.delegated || {}
+  let changed = false
+  for (const [key, rec] of Object.entries(all)) {
+    if (mode() === "delegate" && live.has(key)) continue
+    if (rec.lastTry && Date.now() - rec.lastTry < 10 * 60_000) continue
+    try {
+      await setCheckinAt(rec.by || key, "")
+      delete all[key]
+      changed = true
+      log(`交还原生时刻 ${key}`)
+    } catch (e) {
+      rec.lastTry = Date.now()
+      changed = true
+      log("删除原生签到时刻失败:", key, e?.message ?? e)
+    }
+  }
+  if (changed) saveState(state)
+  return changed
 }
 
 export async function ensureAccounts(force = false) {
@@ -237,6 +293,7 @@ async function tick() {
         dirty = true
       }
     }
+    if (await cleanupDelegated(live)) dirty = true
 
     for (const account of cache.accounts) {
       if (!schedulable(account, day)) continue
@@ -277,6 +334,22 @@ async function tick() {
         plan.msg = `错过区间（计划 ${plan.at}，区间 ${win.start}–${win.end}）`
         continue
       }
+      if (mode() === "delegate") {
+        // 融合：插件只把时刻交给原生，签到由原生用账号原有实现完成
+        await pushDelegated(account, plan, day)
+        if (config.fallback !== false && at != null) {
+          const grace = Number(config.fallbackAfterMin ?? 20)
+          if (now >= at + grace && plan.fallbackTried !== day) {
+            plan.fallbackTried = day
+            plan.msg = `原生未在 ${plan.at} + ${grace} 分内签成，插件补签`
+            dirty = true
+            log(`fallback ${account.key}（计划 ${plan.at}，已过 ${now - at} 分）`)
+            await runAccount(account, "fallback")
+          }
+        }
+        continue
+      }
+      if (mode() === "monitor") continue
       if (now >= at) {
         log(`running ${account.key} at ${minToHhmm(now)} (plan ${plan.at})`)
         await runAccount(account, "scheduled")
@@ -324,6 +397,7 @@ export function getSnapshot() {
       effective: win,
       schedulable: schedulable(a, day),
       plan: plan ? { at: plan.at, status: plan.status, outcome: plan.outcome || "", msg: plan.msg || "", ranAt: plan.ranAt || "" } : null,
+      delegated: state.delegated?.[a.key] || null,
       today: a.today || null,
       record: rec,
       recordSuccess: recSuccess,
@@ -352,6 +426,7 @@ export function getSnapshot() {
 
   return {
     ok: true,
+    mode: mode(),
     now: minToHhmm(now),
     nowMin: now,
     day,

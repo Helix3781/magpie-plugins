@@ -145,8 +145,20 @@
     <div class="hint">
       每个渠道、每个账号都可以单独设定签到区间；账号留空则跟随渠道，渠道留空则跟随默认区间。
       当天在区间内随机取一刻签到，错过区间记为「错过」，不会在区间外补签。
-      magpie 自带的统一签到请保持关闭，避免两个时间点重复请求。
     </div>
+    <div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px;">
+      <label for="mode">签到由谁执行</label>
+      <select id="mode" style="padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--text);font-size:13px;">
+        <option value="delegate">交给 magpie 原生自动签到（推荐）</option>
+        <option value="monitor">只观察原生结果，不签到</option>
+        <option value="local">本插件直接签到</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="fallback"> 原生没签成时由插件补签</label>
+      <label for="fallbackAfterMin">等</label>
+      <input type="number" id="fallbackAfterMin" min="1" max="240" step="1" style="width:72px;padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--text);font-size:13px;">
+      <span style="color:var(--muted)">分钟</span>
+    </div>
+    <div class="hint" id="modeHint"></div>
   </div>
 
   <div class="card" style="padding:0; overflow:hidden;">
@@ -407,6 +419,7 @@
     $("enabled").checked = draft.enabled !== false;
     $("defStart").value = draft.defaults?.start || "09:00";
     $("defEnd").value = draft.defaults?.end || "11:00";
+    syncModeUI();
 
     const tbody = $("tbody");
     if (!snap.channels.length) {
@@ -803,6 +816,50 @@
     draft.enabled = ev.target.checked;
     markDirty();
   });
+
+  const MODE_HINT = {
+    delegate:
+      "每个账号到点由 magpie 原生自动签到执行（用的仍是账号原有的签到方式）；插件只负责把「今天几点签」写进 magpie 的签到时刻。原生没签成时可按下方设置补签一次。",
+    monitor:
+      "插件不改 magpie 的任何设置、也不发起签到，只读取原生签到结果做对照，适合观察原生到底几点签。",
+    local:
+      "插件到点自己调用 magpie 的「立即签到」。原生签到的时刻请自行在 magpie 里关掉，避免同一账号被签两次。",
+  };
+
+  function syncModeUI() {
+    const m = ["delegate", "monitor", "local"].includes(draft.mode) ? draft.mode : "delegate";
+    $("mode").value = m;
+    $("fallback").checked = draft.fallback !== false;
+    $("fallbackAfterMin").value = draft.fallbackAfterMin || 20;
+    $("fallback").disabled = m !== "delegate";
+    $("fallbackAfterMin").disabled = m !== "delegate";
+    $("modeHint").textContent = MODE_HINT[m] || MODE_HINT.delegate;
+  }
+
+  async function saveMode() {
+    const m = $("mode").value;
+    $("btnSave").disabled = true;
+    try {
+      const res = await api("/api/mode", {
+        body: {
+          mode: m,
+          fallback: $("fallback").checked,
+          fallbackAfterMin: Number($("fallbackAfterMin").value) || 20,
+        },
+      });
+      clearDirty();
+      applySnapshot(res.snapshot);
+      toast("已切换执行方式");
+    } catch (e) {
+      toast(`切换失败：${e.message}`, "err");
+    } finally {
+      $("btnSave").disabled = !dirty;
+    }
+  }
+
+  $("mode").addEventListener("change", saveMode);
+  $("fallback").addEventListener("change", saveMode);
+  $("fallbackAfterMin").addEventListener("change", saveMode);
 
   $("randDefault").addEventListener("click", () => {
     const w = randomWindow();

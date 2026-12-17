@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-const BASE = "http://127.0.0.1:3430"
+// 测试用：MAGPIE_BASE 指向假的 magpie（默认本机 3430）
+const BASE = process.env.MAGPIE_BASE || "http://127.0.0.1:3430"
 const WEB_PAGE = path.join(os.homedir(), ".config", "magpie", "web-page.json")
 
 export function webKey() {
@@ -109,6 +110,49 @@ export async function triggerCheckinAccount({ provider, authKey }) {
   const text = await res.text()
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status} ${text.slice(0, 200)}`)
   return text ? JSON.parse(text) : null
+}
+
+/** 通用 POST（带一次 401/403 重登） */
+async function postJson(pathname, body, timeout = 30_000) {
+  if (!cookie) await login()
+  const url = `${BASE}${pathname}`
+  const doPost = () =>
+    fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body ?? {}),
+      signal: AbortSignal.timeout(timeout),
+    })
+  let res = await doPost()
+  if (res.status === 401 || res.status === 403) {
+    cookie = ""
+    await login()
+    res = await doPost()
+  }
+  const text = await res.text()
+  if (!res.ok) throw new Error(`${pathname}: HTTP ${res.status} ${text.slice(0, 200)}`)
+  try {
+    return text ? JSON.parse(text) : null
+  } catch {
+    return text
+  }
+}
+
+/**
+ * 把「该账号的每日签到时刻」写进 Magpie 原生自动签到（settings.checkinAtOf）。
+ *
+ * 这是融合的关键：原生到点会用**账号原有的签到实现**去签（内置渠道走 provider 实现，
+ * 插件渠道走 plugin.Checkin），插件只负责决定几点签。`at: ""` 表示删除这条设置。
+ * body 字段是 `by`（不是 key/name，传 key 会被忽略并写到 workbuddy 上）。
+ */
+export async function setCheckinAt(by, at) {
+  if (!by) throw new Error("setCheckinAt 需要 by（provider|authKey）")
+  return postJson("/api/settings/checkin-at", { by, at: at || "" })
+}
+
+/** 读 Magpie 的 settings（用来确认某条 checkinAtOf 是否还在） */
+export function getSettings() {
+  return getJson("/api/settings", 10_000)
 }
 
 /** 触发签到：provider 必填，account 可选（多账号渠道的 slot） */

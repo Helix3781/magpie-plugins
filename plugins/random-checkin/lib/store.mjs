@@ -58,6 +58,14 @@ export function beijingMinute(d = new Date()) {
 export function defaultConfig() {
   return {
     enabled: true,
+    // 执行方式：delegate=把随机时刻交给 Magpie 原生自动签到执行（默认，融合）
+    //          monitor=只观察原生签到结果，插件既不写时刻也不签到
+    //          local=插件自己到点直接调「立即签到」
+    mode: "delegate",
+    // delegate 模式下原生没按时签成，插件是否补签一次
+    fallback: true,
+    // 计划时刻过后多少分钟仍未签成，才由插件补签
+    fallbackAfterMin: 40,
     defaults: { start: "09:00", end: "11:00" },
     // channels[provider] = { start, end, enabled }
     channels: {},
@@ -87,6 +95,12 @@ export function normalizeConfig(raw) {
 
   const cfg = {
     enabled: raw.enabled !== false,
+    mode: ["delegate", "monitor", "local"].includes(raw.mode) ? raw.mode : base.mode,
+    fallback: raw.fallback !== false,
+    fallbackAfterMin: (() => {
+      const n = Number(raw.fallbackAfterMin)
+      return Number.isFinite(n) && n >= 1 && n <= 240 ? Math.round(n) : base.fallbackAfterMin
+    })(),
     defaults: {
       start: sanitizeTime(raw.defaults?.start, base.defaults.start),
       end: sanitizeTime(raw.defaults?.end, base.defaults.end),
