@@ -149,14 +149,9 @@
     <div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px;">
       <label for="mode">签到由谁执行</label>
       <select id="mode" style="padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--text);font-size:13px;">
-        <option value="delegate">交给 magpie 原生自动签到（推荐）</option>
-        <option value="monitor">只观察原生结果，不签到</option>
-        <option value="local">本插件直接签到</option>
+        <option value="local">本插件按随机时刻签（推荐，用的是账号原有签到）</option>
+        <option value="monitor">只由 magpie 原生签，插件只看结果</option>
       </select>
-      <label class="chk"><input type="checkbox" id="fallback"> 原生没签成时由插件补签</label>
-      <label for="fallbackAfterMin">等</label>
-      <input type="number" id="fallbackAfterMin" min="1" max="240" step="1" style="width:72px;padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--text);font-size:13px;">
-      <span style="color:var(--muted)">分钟</span>
     </div>
     <div class="hint" id="modeHint"></div>
   </div>
@@ -818,35 +813,23 @@
   });
 
   const MODE_HINT = {
-    delegate:
-      "每个账号到点由 magpie 原生自动签到执行（用的仍是账号原有的签到方式）；插件只负责把「今天几点签」写进 magpie 的签到时刻。原生没签成时可按下方设置补签一次。",
-    monitor:
-      "插件不改 magpie 的任何设置、也不发起签到，只读取原生签到结果做对照，适合观察原生到底几点签。",
     local:
-      "插件到点自己调用 magpie 的「立即签到」。原生签到的时刻请自行在 magpie 里关掉，避免同一账号被签两次。",
+      "到点由插件调用 magpie 的「按账号签到」（就是设置页「立即签到」那条路，签的仍是账号原有实现）。magpie 自己的清扫每 30 分钟扫一次，看到当天已签就跳过，所以不会重复请求；插件没跑的时候，原生还能兜底。",
+    monitor:
+      "插件不发起任何签到，只读 magpie 当天记录做对照。适合想先看原生几点签、或者临时关掉插件签到。",
   };
 
   function syncModeUI() {
-    const m = ["delegate", "monitor", "local"].includes(draft.mode) ? draft.mode : "delegate";
+    const m = draft.mode === "monitor" ? "monitor" : "local";
     $("mode").value = m;
-    $("fallback").checked = draft.fallback !== false;
-    $("fallbackAfterMin").value = draft.fallbackAfterMin || 20;
-    $("fallback").disabled = m !== "delegate";
-    $("fallbackAfterMin").disabled = m !== "delegate";
-    $("modeHint").textContent = MODE_HINT[m] || MODE_HINT.delegate;
+    $("modeHint").textContent = MODE_HINT[m];
   }
 
   async function saveMode() {
     const m = $("mode").value;
     $("btnSave").disabled = true;
     try {
-      const res = await api("/api/mode", {
-        body: {
-          mode: m,
-          fallback: $("fallback").checked,
-          fallbackAfterMin: Number($("fallbackAfterMin").value) || 20,
-        },
-      });
+      const res = await api("/api/mode", { body: { mode: m } });
       clearDirty();
       applySnapshot(res.snapshot);
       toast("已切换执行方式");
@@ -858,8 +841,6 @@
   }
 
   $("mode").addEventListener("change", saveMode);
-  $("fallback").addEventListener("change", saveMode);
-  $("fallbackAfterMin").addEventListener("change", saveMode);
 
   $("randDefault").addEventListener("click", () => {
     const w = randomWindow();

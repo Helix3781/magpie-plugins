@@ -126,18 +126,15 @@ export async function startServer({ port = 3495 } = {}) {
         return json(res, 200, { ok: true, config: cfg, snapshot: getSnapshot() })
       }
 
-      // 切换执行方式（delegate / monitor / local）：只动这几个字段，不碰区间配置
+      // 切换执行方式（local / monitor）：只动 mode，不碰区间配置
       if (p === "/api/mode" && req.method === "POST") {
         const body = JSON.parse(await readBody(req))
         const cfg = loadConfig()
-        if (["delegate", "monitor", "local"].includes(body?.mode)) cfg.mode = body.mode
-        if (typeof body?.fallback === "boolean") cfg.fallback = body.fallback
-        const grace = Number(body?.fallbackAfterMin)
-        if (Number.isFinite(grace) && grace >= 1 && grace <= 240) cfg.fallbackAfterMin = Math.round(grace)
+        if (["local", "monitor"].includes(body?.mode)) cfg.mode = body.mode
         const saved = saveConfig(cfg)
         reloadConfig()
         await refreshNow(true).catch(() => {})
-        log(`mode=${saved.mode} fallback=${saved.fallback} after=${saved.fallbackAfterMin}`)
+        log(`mode=${saved.mode}`)
         return json(res, 200, { ok: true, config: saved, snapshot: getSnapshot() })
       }
 
